@@ -1868,7 +1868,8 @@ Each artifact may have:
 
 Only CV-enabled artifacts require either a reference embedding dataset or a
 `coverImageUrl`. When no usable embedding exists, the backend embeds the cover
-image and uses it as the sole reference.
+image and uses it as the sole reference. That generated embedding is cached in
+`artifactReferences` in the same artifact's dataset for later comparisons.
 
 Recommended target:
 

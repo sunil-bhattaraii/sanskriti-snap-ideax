@@ -23,7 +23,10 @@ import type {
 import { distanceMeters } from "./contracts";
 import { getCvClient } from "./cv";
 import { CvServiceUnavailableError } from "./cv-contract";
-import { buildVerificationCompareRequest } from "./cv-verification";
+import {
+  buildVerificationCompareRequest,
+  cacheCoverEmbedding,
+} from "./cv-verification";
 import { withTransaction } from "./db";
 import { isCvConfigured } from "./env";
 import { ApiError } from "./errors";
@@ -167,20 +170,25 @@ export async function processVerificationAttempt(
 
     try {
       const references = await ArtifactReference.find({ artifactId: artifact._id })
-        .select("embedding embeddingDimension")
+        .select("imageUrl embedding embeddingDimension")
         .lean();
       const hasReferenceEmbedding = references.some(
         (reference) =>
           reference.embeddingDimension > 0 &&
           reference.embedding?.length === reference.embeddingDimension,
       );
-      const compareRequest = await buildVerificationCompareRequest({
-        artifact,
-        verificationImage: imageUrl(input.verificationImagePublicId),
-        topK,
-        hasReferenceEmbedding,
-        cvClient,
-      });
+      const matchingCoverReference = artifact.coverImageUrl
+        ? references.find((reference) => reference.imageUrl === artifact.coverImageUrl)
+        : undefined;
+      const { request: compareRequest, coverEmbedding } =
+        await buildVerificationCompareRequest({
+          artifact,
+          verificationImage: imageUrl(input.verificationImagePublicId),
+          topK,
+          hasReferenceEmbedding,
+          referenceId: matchingCoverReference?._id,
+          cvClient,
+        });
 
       console.info("[verification] starting cv compare", {
         userId,
@@ -190,6 +198,22 @@ export async function processVerificationAttempt(
         referenceSource: hasReferenceEmbedding ? "dataset" : "cover",
       });
       const compareResp = await cvClient.compare(compareRequest);
+
+      if (coverEmbedding && artifact.coverImageUrl) {
+        try {
+          await cacheCoverEmbedding({
+            artifactId: artifact._id,
+            coverImageUrl: artifact.coverImageUrl,
+            coverEmbedding,
+          });
+        } catch (err) {
+          console.warn("[verification] cover embedding cache failed", {
+            userId,
+            artifactId: String(artifact._id),
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
 
       const passed = compareResp.similarityScore >= threshold;
       console.info("[verification] cv compare completed", {

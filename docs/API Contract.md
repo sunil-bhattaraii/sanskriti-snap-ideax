@@ -1017,7 +1017,8 @@ The handler order matters, and it is the opposite of the queued design:
 
 Artifacts with no embedded dataset are still CV-verified: the backend calls
 `/embed` for `coverImageUrl` and passes the result to `/compare` as one explicit
-reference. This fallback never crosses artifacts.
+reference. The generated embedding is cached in `artifactReferences`, so later
+verifications use the stored dataset path. This fallback never crosses artifacts.
 
 Steps 2 and 3 are deliberately **before** step 4. Ordering the duplicate check
 ahead of the CV call is not a micro-optimisation: a user who re-submits an

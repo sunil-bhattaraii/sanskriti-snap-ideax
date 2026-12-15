@@ -977,8 +977,10 @@ Final CV score
 ```
 
 Artifacts without a usable embedding dataset use their `coverImageUrl` as the
-sole reference. The backend embeds it through `/embed`; the CV service still
-scores the submitted snap and the backend still owns the threshold decision.
+sole reference. The backend embeds it through `/embed` and caches the result in
+`artifactReferences`, so the next verification uses the stored dataset path. The
+CV service still scores the submitted snap and the backend still owns the
+threshold decision.
 
 The exact K is determined experimentally.
 

@@ -2,10 +2,18 @@ import { Types } from "mongoose";
 
 import type { CompareRequest, CvClient } from "./cv-contract";
 import { ApiError } from "./errors";
+import { ArtifactReference } from "@/models/artifact";
 
 export type CvVerificationArtifact = {
   _id: Types.ObjectId;
   coverImageUrl?: string | null;
+};
+
+export type CoverEmbedding = {
+  referenceId: string;
+  embedding: number[];
+  embeddingDimension: number;
+  model?: { name: string; version: string };
 };
 
 export type BuildVerificationCompareRequestInput = {
@@ -13,7 +21,13 @@ export type BuildVerificationCompareRequestInput = {
   verificationImage: string;
   topK: number;
   hasReferenceEmbedding: boolean;
+  referenceId?: Types.ObjectId;
   cvClient: CvClient;
+};
+
+export type BuildVerificationCompareRequestResult = {
+  request: CompareRequest;
+  coverEmbedding?: CoverEmbedding;
 };
 
 export async function buildVerificationCompareRequest({
@@ -21,13 +35,16 @@ export async function buildVerificationCompareRequest({
   verificationImage,
   topK,
   hasReferenceEmbedding,
+  referenceId,
   cvClient,
-}: BuildVerificationCompareRequestInput): Promise<CompareRequest> {
+}: BuildVerificationCompareRequestInput): Promise<BuildVerificationCompareRequestResult> {
   if (hasReferenceEmbedding) {
     return {
-      image: verificationImage,
-      artifactId: artifact._id.toString(),
-      topK,
+      request: {
+        image: verificationImage,
+        artifactId: artifact._id.toString(),
+        topK,
+      },
     };
   }
 
@@ -51,16 +68,61 @@ export async function buildVerificationCompareRequest({
     );
   }
 
+  const generatedReferenceId =
+    referenceId?.toString() ?? artifact._id.toString();
+
   return {
-    image: verificationImage,
-    references: [
-      {
-        referenceId: artifact._id.toString(),
+    request: {
+      image: verificationImage,
+      references: [
+        {
+          referenceId: generatedReferenceId,
+          embedding: coverEmbedding.embedding,
+          embeddingDimension: coverEmbedding.embeddingDimension,
+        },
+      ],
+      topK,
+      model: coverEmbedding.model,
+    },
+    coverEmbedding: {
+      referenceId: generatedReferenceId,
+      embedding: coverEmbedding.embedding,
+      embeddingDimension: coverEmbedding.embeddingDimension,
+      model: coverEmbedding.model,
+    },
+  };
+}
+
+export async function cacheCoverEmbedding({
+  artifactId,
+  coverImageUrl,
+  coverEmbedding,
+}: {
+  artifactId: Types.ObjectId;
+  coverImageUrl: string;
+  coverEmbedding: CoverEmbedding;
+}) {
+  await ArtifactReference.findOneAndUpdate(
+    {
+      _id: new Types.ObjectId(coverEmbedding.referenceId),
+      artifactId,
+    },
+    {
+      $setOnInsert: {
+        imageUrl: coverImageUrl,
+        cloudinaryPublicId: null,
+        isCover: false,
+      },
+      $set: {
         embedding: coverEmbedding.embedding,
         embeddingDimension: coverEmbedding.embeddingDimension,
+        cvModel: coverEmbedding.model,
       },
-    ],
-    topK,
-    model: coverEmbedding.model,
-  };
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
 }
