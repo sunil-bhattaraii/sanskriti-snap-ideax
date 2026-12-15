@@ -1000,7 +1000,8 @@ The handler order matters, and it is the opposite of the queued design:
     → fail now: 422, nothing persisted
  3. duplicate-discovery check                           (cheap, local)
     → fail now: 409 with the existing discoveryId
- 4. CV compare against reference embeddings             (SLOW, external)
+ 4. CV compare against stored reference embeddings, or the artifact cover image
+    when no stored embedding is usable                   (SLOW, external)
     → technical failure: 503, nothing persisted
  5. transaction:                                        (fast, local)
       insert verificationAttempts  (already terminal)
@@ -1013,6 +1014,10 @@ The handler order matters, and it is the opposite of the queued design:
     → DB Schemas.md §26 steps 7–15, plus §11.2 points
  6. return the final receipt
 ```
+
+Artifacts with no embedded dataset are still CV-verified: the backend calls
+`/embed` for `coverImageUrl` and passes the result to `/compare` as one explicit
+reference. This fallback never crosses artifacts.
 
 Steps 2 and 3 are deliberately **before** step 4. Ordering the duplicate check
 ahead of the CV call is not a micro-optimisation: a user who re-submits an

@@ -23,10 +23,11 @@ import type {
 import { distanceMeters } from "./contracts";
 import { getCvClient } from "./cv";
 import { CvServiceUnavailableError } from "./cv-contract";
+import { buildVerificationCompareRequest } from "./cv-verification";
 import { withTransaction } from "./db";
 import { isCvConfigured } from "./env";
 import { ApiError } from "./errors";
-import { Artifact } from "@/models/artifact";
+import { Artifact, ArtifactReference } from "@/models/artifact";
 import { User } from "@/models/user";
 import {
   Discovery,
@@ -165,17 +166,30 @@ export async function processVerificationAttempt(
     const cvClient = getCvClient();
 
     try {
+      const references = await ArtifactReference.find({ artifactId: artifact._id })
+        .select("embedding embeddingDimension")
+        .lean();
+      const hasReferenceEmbedding = references.some(
+        (reference) =>
+          reference.embeddingDimension > 0 &&
+          reference.embedding?.length === reference.embeddingDimension,
+      );
+      const compareRequest = await buildVerificationCompareRequest({
+        artifact,
+        verificationImage: imageUrl(input.verificationImagePublicId),
+        topK,
+        hasReferenceEmbedding,
+        cvClient,
+      });
+
       console.info("[verification] starting cv compare", {
         userId,
         artifactId: String(artifact._id),
         threshold,
         topK,
+        referenceSource: hasReferenceEmbedding ? "dataset" : "cover",
       });
-      const compareResp = await cvClient.compare({
-        image: imageUrl(input.verificationImagePublicId),
-        artifactId: String(artifact._id),
-        topK,
-      });
+      const compareResp = await cvClient.compare(compareRequest);
 
       const passed = compareResp.similarityScore >= threshold;
       console.info("[verification] cv compare completed", {

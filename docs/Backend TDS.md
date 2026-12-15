@@ -960,24 +960,30 @@ Submitted Image
 Embedding
       │
       ▼
-Compare against all artifact references
-      │
-      ▼
+Compare against stored artifact references,
+or the cover image when no stored embedding is usable
+       │
+       ▼
 Similarity scores
-      │
-      ▼
+       │
+       ▼
 Select top K
-      │
-      ▼
+       │
+       ▼
 Aggregate
-      │
-      ▼
+       │
+       ▼
 Final CV score
 ```
+
+Artifacts without a usable embedding dataset use their `coverImageUrl` as the
+sole reference. The backend embeds it through `/embed`; the CV service still
+scores the submitted snap and the backend still owns the threshold decision.
 
 The exact K is determined experimentally.
 
 ---
+
 
 # 36. CV Threshold
 

@@ -25,7 +25,7 @@ export const CV_SERVICE_SECRET_ENV = "CV_SERVICE_SECRET";
 export const CV_ATTEMPT_TIMEOUT_MS = 10_000;
 export const CV_MAX_ATTEMPTS = 3;
 
-/** A CV-enabled artifact with no reference set is a configuration error. */
+/** Default aggregation width when an artifact does not override it. */
 export const CV_DEFAULT_TOP_K = 3;
 
 export const CvModel = z
